@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls C:/Users/jager/Desktop/CraftingStats 2>nul; echo \"---\"; ls C:/Users/jager/Desktop/ | head -20)"
+    ]
+  }
+}

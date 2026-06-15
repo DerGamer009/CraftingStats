@@ -1,0 +1,27 @@
+name: Java SDK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sdk/java/**"
+      - ".github/workflows/sdk-java.yml"
+  pull_request:
+    paths:
+      - "sdk/java/**"
+      - ".github/workflows/sdk-java.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build & test
+        working-directory: sdk/java
+        run: |
+          gradle wrapper --gradle-version 8.10 || true
+          ./gradlew --no-daemon build || gradle --no-daemon build

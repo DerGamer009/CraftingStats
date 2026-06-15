@@ -1,0 +1,155 @@
+// CraftingStats database schema.
+//
+// Notes:
+// - All public ids are cuid()s; nothing sequential is leaked.
+// - Server identity is the *hashed* server id submitted by the SDK plus the
+//   project it belongs to. We never see the raw id.
+// - API keys are stored only as argon2 hashes; the prefix is kept in plain
+//   text so the dashboard can show "cs_live_xxx…" listings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProjectPlatform {
+  PAPER
+  VELOCITY
+  BUNGEECORD
+  FABRIC
+  FORGE
+  NEOFORGE
+  DISCORD_BOT
+  WEBSITE
+}
+
+enum ProjectVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum ProjectRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedProjects Project[]       @relation("ProjectOwner")
+  memberships   ProjectMember[]
+  auditLogs     AuditLog[]
+}
+
+model Project {
+  id          String            @id @default(cuid())
+  slug        String            @unique
+  name        String
+  description String            @default("")
+  platform    ProjectPlatform
+  visibility  ProjectVisibility @default(PUBLIC)
+  ownerId     String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  owner    User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members  ProjectMember[]
+  apiKeys  ApiKey[]
+  servers  ServerMetric[]
+  snapshots MetricSnapshot[]
+
+  @@index([visibility])
+}
+
+model ProjectMember {
+  id        String      @id @default(cuid())
+  projectId String
+  userId    String
+  role      ProjectRole @default(MEMBER)
+  createdAt DateTime    @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  projectId  String
+  label      String
+  prefix     String
+  hash       String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  disabledAt DateTime?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([prefix])
+}
+
+// Latest known state for a (project, serverIdHash) pair.
+model ServerMetric {
+  id              String   @id @default(cuid())
+  projectId       String
+  serverIdHash    String
+  pluginVersion   String
+  minecraftVersion String
+  serverSoftware  String
+  javaVersion     String
+  osName          String
+  playersOnline   Int
+  customMetrics   Json     @default("{}")
+  firstSeenAt     DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, serverIdHash])
+  @@index([projectId, lastSeenAt])
+}
+
+// Append-only historical snapshots used for charts.
+model MetricSnapshot {
+  id              String   @id @default(cuid())
+  projectId       String
+  serverIdHash    String
+  pluginVersion   String
+  minecraftVersion String
+  serverSoftware  String
+  javaVersion     String
+  osName          String
+  playersOnline   Int
+  customMetrics   Json     @default("{}")
+  receivedAt      DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, receivedAt])
+}
+
+// Reserved for future use (admin actions, key revocations, etc).
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  target    String?
+  meta      Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
